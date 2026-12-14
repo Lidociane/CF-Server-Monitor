@@ -271,6 +271,7 @@
         :install-gh-proxy="installGhProxy"
         :install-version="installVersion"
         :install-instance="installInstance"
+        :ping-source="pingSource"
         :collect-interval="collectInterval"
         :report-interval="reportInterval"
         :wss-report-interval="wssReportInterval"
@@ -298,6 +299,7 @@
         @update:install-gh-proxy="installGhProxy = $event"
         @update:install-version="installVersion = $event"
         @update:install-instance="installInstance = $event"
+        @update:ping-source="pingSource = $event"
         @open-edit-from-copy="openEditModalFromCopy"
       />
 
@@ -1215,6 +1217,7 @@ const installMode = ref('current-user')
 const installGhProxy = ref('')
 const installVersion = ref('')
 const installInstance = ref('')
+const pingSource = ref('')
 const collectInterval = ref(0)
 const reportInterval = ref(60)
 const wssReportInterval = ref(2)
@@ -1824,6 +1827,17 @@ const loadServers = async (options = {}) => {
       servers.value = data.servers || []
       stats.value = data.stats || { total: servers.value.length, online: 0, offline: servers.value.length, avg_cpu: 0 }
 
+      // ?edit=<serverId> 深链：列表加载完成后直接打开对应编辑弹窗，并移除参数避免重复弹出
+      const editId = route.query.edit
+      if (editId) {
+        const server = servers.value.find(s => String(s.id) === String(editId))
+        if (server) openEditModal(server)
+        // 无论是否匹配到都清理参数，避免过期 ID 留在地址栏导致后续列表刷新反复尝试
+        const query = { ...route.query }
+        delete query.edit
+        router.replace({ path: '/admin', query })
+      }
+
       const serverGroups = [...new Set(servers.value.map(s => s.server_group || trans.value.default))]
       groups.value = serverGroups
     }
@@ -1913,6 +1927,7 @@ const copyCmd = (serverId) => {
   installGhProxy.value = ''
   installVersion.value = ''
   installInstance.value = ''
+  pingSource.value = ''
   collectInterval.value = server?.collect_interval ?? 0
   reportInterval.value = server?.report_interval || 60
   wssReportInterval.value = server?.wss_report_interval || 2
@@ -1963,6 +1978,7 @@ const getCustomInstallCommand = () => buildCustomInstallCommand({
   ghProxy: installGhProxy.value,
   version: installVersion.value,
   instance: installInstance.value,
+  pingSource: pingSource.value,
   autoUpdate: autoUpdate.value,
   serverId: copyServerId.value,
   secret: apiSecret.value,
