@@ -13,6 +13,7 @@ import {
   hasAppPasswordAccess
 } from '../middleware/auth.js';
 import { verifyTurnstileToken } from '../utils/common.js';
+import { isTurnstileWhitelisted } from '../utils/turnstileWhitelist.js';
 import { createSuccessResponse, createBadRequestResponse, createErrorResponse, AppError } from '../utils/errors.js';
 
 // WebAuthn ceremonies are restricted to the Worker origin. In particular, never
@@ -198,7 +199,7 @@ async function dispatchPasskeyAction({ request, env, sys, data }) {
   if (data.action === 'passkey_login_options') {
     const turnstileEnabled = [sys?.turnstile_enabled, sys?.turnstile_login_enabled]
       .some(value => value === 'true' || value === true);
-    if (turnstileEnabled && !hasAppPasswordAccess(request, sys) && !await verifyTurnstileToken(request.headers.get('X-Turnstile-Token'), sys?.turnstile_secret_key || '')) {
+    if (turnstileEnabled && !hasAppPasswordAccess(request, sys) && !isTurnstileWhitelisted(request, sys) && !await verifyTurnstileToken(request.headers.get('X-Turnstile-Token'), sys?.turnstile_secret_key || '')) {
       return createErrorResponse(new AppError('verificationFailed', 403));
     }
     // Prepare a fresh challenge locally, then persist it and fetch the allowed

@@ -12,6 +12,7 @@ import { checkAuth, hasAppPasswordAccess, simpleAuthResponse } from './middlewar
 import { getServerDetail, getMetricsHistoryCache, setMetricsHistoryCache, getCacheDuration } from './utils/cache.js';
 import { AppError, createSuccessResponse, createUnauthorizedResponse, createBadRequestResponse, createNotFoundResponse, createErrorResponse } from './utils/errors.js';
 import { verifyTurnstileToken } from './utils/common.js';
+import { isTurnstileWhitelisted } from './utils/turnstileWhitelist.js';
 import { getCorsAllowedOrigins, createOptionsResponse, applyCors } from './utils/cors.js';
 import { getRemoteVersion } from './utils/version.js';
 import {
@@ -245,7 +246,7 @@ export default {
 
     if (isApiRequest && !isTurnstileBypassed(path)) {
       sys = await loadSiteSettings(env.DB);
-      const turnstileEnabled = sys.turnstile_enabled === 'true';
+      const turnstileEnabled = sys.turnstile_enabled === 'true' && !isTurnstileWhitelisted(request, sys);
       const turnstileSecretKey = sys.turnstile_secret_key || '';
       
       // 全局 Turnstile 验证：仅 turnstile_enabled 开启时拦截所有 API 请求
@@ -298,7 +299,8 @@ export default {
       { method: 'GET', path: '/api/config', handler: async () => {
         await ensureSiteSettings();
         const appearanceOptions = await loadAppearanceOptions(env.DB);
-        const turnstileEnabled = sys.turnstile_enabled === 'true';
+        const turnstileWhitelisted = isTurnstileWhitelisted(request, sys);
+        const turnstileEnabled = sys.turnstile_enabled === 'true' && !turnstileWhitelisted;
         const turnstileLoginEnabled = sys.turnstile_login_enabled === 'true';
         let verified = false;
         let turnstileVerified = null;
@@ -325,7 +327,7 @@ export default {
           is_public: sys.is_public === 'true',
           authorization: isLoggedIn,
           turnstile_enabled: turnstileEnabled,
-          turnstile_login_enabled: turnstileEnabled || turnstileLoginEnabled,
+          turnstile_login_enabled: turnstileWhitelisted ? false : (turnstileEnabled || turnstileLoginEnabled),
           turnstile_site_key: sys.turnstile_site_key || '',
           custom_ct_name: sys.custom_ct_name || '电信',
           custom_cu_name: sys.custom_cu_name || '联通',

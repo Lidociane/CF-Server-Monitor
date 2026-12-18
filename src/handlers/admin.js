@@ -5,6 +5,7 @@ import { clearAppearanceSettingsCache, isValidThemeOptions, isWssReportConfigure
 import { mergeMetricsIntoServer } from '../utils/metrics.js';
 import { normalizePctOrNull } from '../utils/traffic.js';
 import { verifyTurnstileToken, hashPassword } from '../utils/common.js';
+import { isTurnstileWhitelisted } from '../utils/turnstileWhitelist.js';
 import { AppError, createSuccessResponse, createBadRequestResponse, createUnauthorizedResponse, createErrorResponse } from '../utils/errors.js';
 import { addServerColumns } from '../database/updateDatabase.js';
 import { clearResourceAlertState, isSmtpNotificationTarget, sendNotification } from '../services/notification.js';
@@ -495,8 +496,9 @@ async function handleLoginAction({ request, env, sys, data }) {
   // 携带正确 App 访问口令的第三方客户端（iOS 小组件、脚本等）可跳过人机验证，
   // 但仍需通过下方的用户名/口令校验，App 口令只放宽 Turnstile，不替代登录凭据。
   const appPasswordBypassesTurnstile = hasAppPasswordAccess(request, sys);
+  const whitelistedTurnstileIp = isTurnstileWhitelisted(request, sys);
 
-  if ((turnstileEnabled || turnstileLoginEnabled) && !appPasswordBypassesTurnstile) {
+  if ((turnstileEnabled || turnstileLoginEnabled) && !appPasswordBypassesTurnstile && !whitelistedTurnstileIp) {
     const turnstileToken = request.headers.get('X-Turnstile-Token');
     const isTurnstileVerified = await verifyTurnstileToken(turnstileToken, turnstileSecretKey);
 
